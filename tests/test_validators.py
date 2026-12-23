@@ -1,7 +1,8 @@
 import pytest
 
 from app import validators
-from app.schemas import QuestionRequest
+from app.prompts import reason_evidence
+from app.schemas import QuestionRequest, ReasonRequest
 
 MAJOR = {"id": "ios", "name": "iOS", "description": "Apple 기기의 앱을 만듭니다."}
 ANSWERS = [
@@ -11,6 +12,11 @@ ANSWERS = [
 QUESTION = QuestionRequest.model_validate(
     {"major": MAJOR, "answers": ANSWERS, "askedTexts": ["나는 휴대폰을 자주 살펴보는 편이다."]}
 )
+REASON = ReasonRequest.model_validate({"major": MAJOR, "answers": ANSWERS})
+
+
+def check_reason(text: str) -> str:
+    return validators.reason(text, REASON, reason_evidence(REASON))
 
 
 @pytest.mark.parametrize(
@@ -57,3 +63,36 @@ def test_question_is_cleaned():
 def test_bad_questions(text):
     with pytest.raises(validators.InvalidTextError):
         validators.question(text, QUESTION)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "작은 부분까지 다듬는 것이 좋다고 답했어요. 그래서 iOS가 잘 어울려요.",
+        "‘나는 작은 부분까지 매끄럽게 다듬는 것이 좋다.’에 높은 점수를 줬어요. iOS를 추천해요!",
+        "작은 부분을 다듬는 감성적인 작업을 좋아하시네요. Apple 앱을 만드는 iOS와 잘 맞습니다.",
+    ],
+)
+def test_good_reasons(text):
+    assert check_reason(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "작은 부분까지 다듬는 것이 좋다고 답했어요.",
+        "작은 부분을 다듬어요. 좋아요. 잘 맞아요. 추천해요.",
+        "작은 부분을 다듬는 것이 좋다. 그래서 iOS가 어울린다.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. iOS를 고르면 취업이 잘 돼요.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. 성적도 오를 거예요.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. 게임 개발보다 iOS가 어울려요.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. 정말 perfect한 전공이에요.",
+        "운동을 잘한다고 답했어요. 그래서 iOS가 어울려요.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. " + "정말 " * 100 + "어울려요.",
+        "작은 부분을 다듬는 것이 좋다고 답했어요. 그래서 iOS가",
+    ],
+)
+def test_bad_reasons(text):
+    with pytest.raises(validators.InvalidTextError):
+        check_reason(text)

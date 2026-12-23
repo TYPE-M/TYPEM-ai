@@ -3,9 +3,10 @@
 import re
 from difflib import SequenceMatcher
 
-from app.schemas import QuestionRequest
+from app.schemas import Answer, QuestionRequest, ReasonRequest
 
 MAX_QUESTION_LENGTH = 80
+MAX_REASON_LENGTH = 300
 SIMILAR_RATIO = 0.9
 
 # 한글, 숫자, 기본 문장 부호만 허용한다. 영어, 한자, 일본어, 이모지는 걸러진다.
@@ -32,6 +33,15 @@ BAD_WORDS = re.compile(
     r"씨발|병신|지랄|존나|좆|개새끼|음란|야동"
     r"|(?<![가-힣])(시발|새끼|섹스|자살|자해|살인|마약|도박|음주|담배|멍청|바보|꺼져|죽여|죽어)"
 )
+GUARANTEES = re.compile(
+    r"합격|취업|취직|연봉|보장|장담|틀림없|무조건|반드시|성공할|(?<![가-힣])성적|100%"
+)
+QUOTED = re.compile(r"‘[^’]*’|“[^”]*”|'[^']*'|\"[^\"]*\"")
+SENTENCE = re.compile(r"[^.!]+[.!]+")
+POLITE_ENDING = re.compile(r"(요|니다)[.!]+$")
+
+# 어떤 답변에나 나와서 근거로 볼 수 없는 낱말.
+COMMON_WORDS = {"나는", "내가", "것이", "것을", "좋다", "싶다", "편이", "일이", "하는", "있는"}
 
 
 class InvalidTextError(Exception):
@@ -59,6 +69,38 @@ def question(raw: str, request: QuestionRequest) -> str:
     return text
 
 
+def reason(raw: str, request: ReasonRequest, evidence: list[Answer]) -> str:
+    text = _clean(raw)
+    _require(len(text) <= MAX_REASON_LENGTH, f"{MAX_REASON_LENGTH}자 이하여야 함")
+
+    # "iOS", "UI/UX"처럼 요청에 있던 영어는 허용한다.
+    given = " ".join(
+        [request.major.name, request.major.description, *(answer.text for answer in evidence)]
+    )
+    foreign = text.replace(request.major.name, "")
+    for word in set(re.findall(r"[A-Za-z]+", given)):
+        foreign = re.sub(rf"(?<![A-Za-z]){word}(?![A-Za-z])", "", foreign)
+    _require(re.search(r"[가-힣]", text), "한국어로 써야 함")
+    _require(not foreign.strip() or KOREAN_TEXT.fullmatch(foreign), "한글로만 써야 함")
+    _require("?" not in text, "질문하지 않아야 함")
+
+    # 인용한 문항 안의 마침표는 문장 끝으로 세지 않는다.
+    unquoted = QUOTED.sub("인용", text)
+    sentences = [sentence.strip() for sentence in SENTENCE.findall(unquoted)]
+    _require(unquoted.endswith((".", "!")), "문장을 끝맺어야 함")
+    _require(2 <= len(sentences) <= 3, "2~3문장이어야 함")
+    _require(all(POLITE_ENDING.search(sentence) for sentence in sentences), "존댓말로 써야 함")
+
+    _require(not GUARANTEES.search(text), "성적, 합격, 취업, 성공을 장담하면 안 됨")
+    _require(not BAD_WORDS.search(text), "부적절한 표현을 쓰면 안 됨")
+
+    own_removed = text.replace(request.major.name, "")
+    others = {a.major_name for a in request.answers if a.major_name} - {request.major.name}
+    _require(not any(_contains(own_removed, name) for name in others), "다른 전공을 말하면 안 됨")
+    _require(_mentions(text, evidence), "받은 답변의 내용을 언급해야 함")
+    return text
+
+
 def _require(condition: object, rule: str) -> None:
     if not condition:
         raise InvalidTextError(rule)
@@ -82,3 +124,10 @@ def _contains(text: str, name: str) -> bool:
 def _is_same(text: str, other: str) -> bool:
     a, b = _compact(text), _compact(other)
     return a == b or SequenceMatcher(None, a, b).ratio() >= SIMILAR_RATIO
+
+
+def _mentions(text: str, evidence: list[Answer]) -> bool:
+    """근거로 준 답변의 낱말이 하나라도 나오는지 본다."""
+    # 조사와 어미가 달라져도 찾을 수 있게 앞 두 글자만 비교한다.
+    words = {word[:2] for a in evidence for word in re.findall(r"[가-힣]{2,}", a.text)}
+    return any(word in text for word in words - COMMON_WORDS)

@@ -57,3 +57,8 @@ def question_body() -> dict:
         ],
         "askedTexts": ["나는 화면을 꾸미는 일이 좋다."],
     }
+
+
+@pytest.fixture
+def reason_body(question_body) -> dict:
+    return {key: value for key, value in question_body.items() if key != "askedTexts"}

@@ -23,6 +23,10 @@ TWO_QUESTIONS = re.compile(
     r"(좋고|좋으며|좋지만|좋아하고|좋아하며|싶고|싶으며|싶지만|편이고|편이며|편이지만"
     r"|즐겁고|즐거우며|즐겁지만|즐기고|즐기며|재미있고|재미있으며|많고|많으며)[ ,]"
 )
+# "~하는 것을 좋다"처럼 조사가 틀린 문장.
+WRONG_PARTICLE = re.compile(
+    r"[을를] (좋다|싶다|즐겁다|재미있다|재밌다|흥미롭다|뿌듯하다|궁금하다)\.$"
+)
 HARD_WORDS = re.compile(
     r"서버|데이터베이스|알고리즘|프로그래밍|프레임워크|클라우드|네트워크|인공지능|백엔드|프론트엔드"
     r"|프런트엔드|데브옵스|머신러닝|기계 ?학습|딥러닝|배포|취약점|인터페이스|컴파일|디버깅"
@@ -57,6 +61,7 @@ def question(raw: str, request: QuestionRequest) -> str:
     _require(KOREAN_TEXT.fullmatch(text), "한글로만 써야 함")
     _require(not re.search(r"[.!?]", text[:-1]), "한 문장이어야 함")
     _require(QUESTION_ENDING.search(text), "1~5로 답할 수 있는 긍정 평서문이어야 함")
+    _require(not WRONG_PARTICLE.search(text), '"~하는 것이 좋다"처럼 조사를 맞게 써야 함')
     _require(not TWO_QUESTIONS.search(text), "한 가지만 물어야 함")
 
     major_names = {request.major.name} | {a.major_name for a in request.answers if a.major_name}

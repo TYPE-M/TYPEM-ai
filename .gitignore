@@ -1,0 +1,18 @@
+# 비밀 값
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 모델 비교 결과
+compare-result.md
+
+# IDE
+.idea/
+.vscode/

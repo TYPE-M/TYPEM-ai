@@ -1,0 +1,84 @@
+"""AI가 만든 문장을 검사한다. 어긋나면 어긴 규칙을 담아 InvalidTextError를 던진다."""
+
+import re
+from difflib import SequenceMatcher
+
+from app.schemas import QuestionRequest
+
+MAX_QUESTION_LENGTH = 80
+SIMILAR_RATIO = 0.9
+
+# 한글, 숫자, 기본 문장 부호만 허용한다. 영어, 한자, 일본어, 이모지는 걸러진다.
+KOREAN_TEXT = re.compile(r"[가-힣0-9 .,!?~·%()/'\"‘’“”\-]+")
+
+# 1~5로 답할 수 있는 끝맺음. "싫다", "않다"는 점수의 방향이 뒤집히므로 넣지 않는다.
+QUESTION_ENDING = re.compile(
+    r"(좋다|좋아한다|싶다|편이다|즐겁다|즐긴다|재미있다|재밌다|흥미롭다|신난다|설렌다|뿌듯하다"
+    r"|궁금하다|끌린다|기쁘다|만족스럽다|보람차다|느낀다|잘된다"
+    r"|(관심|흥미|호기심|보람|자신|자신감)[이을]? ?(많다|있다|크다|간다|생긴다)|[가-힣] 수 있다)\.$"
+)
+# "~좋고 ~싶다"처럼 두 가지를 묻는 문장.
+TWO_QUESTIONS = re.compile(
+    r"(좋고|좋으며|좋지만|좋아하고|좋아하며|싶고|싶으며|싶지만|편이고|편이며|편이지만"
+    r"|즐겁고|즐거우며|즐겁지만|즐기고|즐기며|재미있고|재미있으며|많고|많으며)[ ,]"
+)
+HARD_WORDS = re.compile(
+    r"서버|데이터베이스|알고리즘|프로그래밍|프레임워크|클라우드|네트워크|인공지능|백엔드|프론트엔드"
+    r"|프런트엔드|데브옵스|머신러닝|기계 ?학습|딥러닝|배포|취약점|인터페이스|컴파일|디버깅"
+    r"|라이브러리|플러터|사물 ?인터넷|로보틱스|소스 ?코드|아키텍처|인프라|해킹|암호화"
+)
+# (?<![가-힣])는 "투자해", "감성적"처럼 다른 낱말의 일부를 잘못 거르지 않게 한다.
+BAD_WORDS = re.compile(
+    r"씨발|병신|지랄|존나|좆|개새끼|음란|야동"
+    r"|(?<![가-힣])(시발|새끼|섹스|자살|자해|살인|마약|도박|음주|담배|멍청|바보|꺼져|죽여|죽어)"
+)
+
+
+class InvalidTextError(Exception):
+    """메시지는 로그와 재생성 지시문에 쓰므로 AI가 만든 문장을 넣지 않는다."""
+
+
+def question(raw: str, request: QuestionRequest) -> str:
+    text = _clean(raw)
+    if text.endswith("다"):
+        text += "."
+    _require(text.startswith("나는 "), '"나는"으로 시작해야 함')
+    _require(len(text) <= MAX_QUESTION_LENGTH, f"{MAX_QUESTION_LENGTH}자 이하여야 함")
+    _require(KOREAN_TEXT.fullmatch(text), "한글로만 써야 함")
+    _require(not re.search(r"[.!?]", text[:-1]), "한 문장이어야 함")
+    _require(QUESTION_ENDING.search(text), "1~5로 답할 수 있는 긍정 평서문이어야 함")
+    _require(not TWO_QUESTIONS.search(text), "한 가지만 물어야 함")
+
+    major_names = {request.major.name} | {a.major_name for a in request.answers if a.major_name}
+    _require(not any(_contains(text, name) for name in major_names), "전공 이름을 쓰면 안 됨")
+    _require(not HARD_WORDS.search(text), "어려운 용어를 쓰면 안 됨")
+    _require(not BAD_WORDS.search(text), "부적절한 표현을 쓰면 안 됨")
+
+    asked = [*request.asked_texts, *(answer.text for answer in request.answers)]
+    _require(not any(_is_same(text, other) for other in asked), "이미 낸 문항과 달라야 함")
+    return text
+
+
+def _require(condition: object, rule: str) -> None:
+    if not condition:
+        raise InvalidTextError(rule)
+
+
+def _clean(raw: str) -> str:
+    text = re.sub(r"\s+", " ", raw).strip()
+    if len(text) >= 2 and text[0] + text[-1] in ('""', "''", "“”", "‘’"):
+        text = text[1:-1].strip()
+    return text
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text).lower()
+
+
+def _contains(text: str, name: str) -> bool:
+    return _compact(name) in _compact(text)
+
+
+def _is_same(text: str, other: str) -> bool:
+    a, b = _compact(text), _compact(other)
+    return a == b or SequenceMatcher(None, a, b).ratio() >= SIMILAR_RATIO

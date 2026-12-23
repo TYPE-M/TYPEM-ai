@@ -102,6 +102,10 @@ ruff check . && ruff format --check .
 
 AI를 가짜로 바꿔 테스트하므로 키가 필요 없고 사용량을 쓰지 않습니다.
 
+## 배포
+
+`main`에 머지되면 GitHub Actions가 테스트한 뒤 이미지를 `ghcr.io/type-m/typem-ai:latest`에 올립니다. 서버에서 켜는 일은 TYPEM-server의 배포가 합니다. 새 이미지를 적용하려면 TYPEM-server의 Deploy를 다시 실행합니다. 환경 변수는 VM의 `~/typem/.env`에 넣습니다.
+
 ## 모델 비교
 
 `.env`의 `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 채우고 실행합니다. 모델 3개로 문항 5개와 추천 이유 2개씩을 만들어 표로 보여 줍니다. 실제 AI를 호출하므로 무료 사용량을 씁니다.

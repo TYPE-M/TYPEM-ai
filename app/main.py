@@ -1,11 +1,16 @@
 import logging
+from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.ai.cloudflare import CloudflareClient
 from app.auth import HEADER, is_valid_key
 from app.config import Settings
+from app.generator import TIME_LIMIT_SECONDS, AIUnavailableError
+from app.routes import router
 
 
 def _error(status: int, code: str) -> JSONResponse:
@@ -20,7 +25,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # httpx의 INFO 로그에는 계정 ID가 든 주소가 찍힌다.
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
-    app = FastAPI(title="TYPE:M AI 서버")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with httpx.AsyncClient(timeout=TIME_LIMIT_SECONDS) as http:
+            app.state.ai = CloudflareClient(
+                http,
+                settings.cloudflare_account_id,
+                settings.cloudflare_api_token.get_secret_value(),
+                settings.cloudflare_model,
+            )
+            yield
+
+    app = FastAPI(title="TYPE:M AI 서버", lifespan=lifespan)
 
     @app.middleware("http")
     async def check_api_key(request: Request, call_next):
@@ -35,8 +51,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 기본 응답에는 받은 답변이 그대로 들어가므로 코드만 돌려준다.
         return _error(422, "INVALID_INPUT")
 
+    @app.exception_handler(AIUnavailableError)
+    async def ai_unavailable(request: Request, error: AIUnavailableError):
+        return _error(503, "AI_UNAVAILABLE")
+
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(router)
     return app

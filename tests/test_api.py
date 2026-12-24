@@ -37,6 +37,16 @@ def test_null_major_name_is_described_as_personality_question(client, ai, questi
     assert "성향 문항" in ai.prompts[0].user
 
 
+def test_question_compares_with_rival_major(client, ai, question_body, rival_major):
+    ai.results = [GOOD_QUESTION, GOOD_QUESTION]
+    client.post("/v1/questions", json=question_body)
+    client.post("/v1/questions", json=question_body | {"rivalMajor": rival_major})
+    without, compared = ai.prompts
+    assert "비슷한 전공" not in without.system + without.user
+    assert "비슷한 전공" in compared.system
+    assert rival_major["description"] in compared.user
+
+
 def test_question_does_not_contain_rival_major_name(client, ai, question_body, rival_major):
     ai.results = ["나는 디자인을 해 보고 싶다.", GOOD_QUESTION]
     response = client.post("/v1/questions", json=question_body | {"rivalMajor": rival_major})

@@ -34,6 +34,8 @@ class QuestionRequest(RequestModel):
     major: Major
     answers: Annotated[list[Answer], Field(max_length=MAX_ITEMS)]
     asked_texts: Annotated[list[Text], Field(max_length=MAX_ITEMS)]
+    # 점수가 비슷해서 구분해야 하는 전공. 없으면 major만 보고 문항을 만든다.
+    rival_major: Major | None = None
 
 
 class ReasonRequest(RequestModel):

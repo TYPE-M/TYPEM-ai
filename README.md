@@ -69,6 +69,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
 - `majorName`이 `null`이면 성향 문항의 답변입니다. 필드 자체는 빼면 안 됩니다.
+- `rivalMajor`는 선택 필드입니다. 점수가 비슷한 전공을 `major`와 같은 형식으로 넣으면, `major`에는 높은 점수를 주고 `rivalMajor`에는 낮은 점수를 줄 문항을 만듭니다. 빼거나 `null`이면 `major`만 보고 만듭니다.
 - `answers`와 `askedTexts`는 빈 배열도 되고, 각각 최대 50개입니다. `text`는 255자까지입니다.
 
 ### POST /v1/reasons

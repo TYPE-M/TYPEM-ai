@@ -65,6 +65,8 @@ def question(raw: str, request: QuestionRequest) -> str:
     _require(not TWO_QUESTIONS.search(text), "한 가지만 물어야 함")
 
     major_names = {request.major.name} | {a.major_name for a in request.answers if a.major_name}
+    if request.rival_major:
+        major_names.add(request.rival_major.name)
     _require(not any(_contains(text, name) for name in major_names), "전공 이름을 쓰면 안 됨")
     _require(not HARD_WORDS.search(text), "어려운 용어를 쓰면 안 됨")
     _require(not BAD_WORDS.search(text), "부적절한 표현을 쓰면 안 됨")

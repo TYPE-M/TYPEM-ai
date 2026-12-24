@@ -37,6 +37,19 @@ def test_null_major_name_is_described_as_personality_question(client, ai, questi
     assert "성향 문항" in ai.prompts[0].user
 
 
+def test_question_does_not_contain_rival_major_name(client, ai, question_body, rival_major):
+    ai.results = ["나는 디자인을 해 보고 싶다.", GOOD_QUESTION]
+    response = client.post("/v1/questions", json=question_body | {"rivalMajor": rival_major})
+    assert response.json() == {"text": GOOD_QUESTION}
+    assert "전공 이름을 쓰면 안 됨" in ai.prompts[1].user
+
+
+def test_rival_major_can_be_null(client, ai, question_body):
+    ai.results = [GOOD_QUESTION]
+    response = client.post("/v1/questions", json=question_body | {"rivalMajor": None})
+    assert response.status_code == 200
+
+
 def test_reason_success(client, ai, reason_body):
     ai.results = [GOOD_REASON]
     response = client.post("/v1/reasons", json=reason_body)
@@ -87,6 +100,7 @@ def test_wrong_key_is_401(client, ai, question_body, path, key):
         {"askedTexts": ["가" * 256]},
         {"askedTexts": ["문항"] * 51},
         {"studentName": "홍길동"},
+        {"rivalMajor": {"id": "uiux", "name": "디자인"}},
     ],
 )
 def test_invalid_input_is_422_without_echo(client, ai, question_body, change):

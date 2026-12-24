@@ -60,5 +60,10 @@ def question_body() -> dict:
 
 
 @pytest.fixture
+def rival_major() -> dict:
+    return {"id": "uiux", "name": "디자인", "description": "쓰기 편한 화면을 설계합니다."}
+
+
+@pytest.fixture
 def reason_body(question_body) -> dict:
     return {key: value for key, value in question_body.items() if key != "askedTexts"}

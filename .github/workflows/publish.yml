@@ -1,6 +1,6 @@
 name: Publish
 
-# main에 푸시되면 이미지를 GHCR에 올린다. 서버에서 켜는 일은 TYPEM-server의 배포가 한다.
+# main에 푸시되면 이미지를 GHCR에 올리고, 학교 서버(GSMSV VM)의 AI 서버를 새 이미지로 바꾼다.
 on:
   push:
     branches: [main]
@@ -44,3 +44,48 @@ jobs:
             --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
             -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" .
           docker push --all-tags "$IMAGE"
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: SSH 설정
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/deploy_known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host typem-vm
+            HostName $DEPLOY_HOST
+            Port $DEPLOY_PORT
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/deploy_known_hosts
+            ConnectTimeout 20
+            ConnectionAttempts 3
+            ServerAliveInterval 15
+          EOF
+
+      - name: 새 이미지로 교체
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          ssh typem-vm 'mkdir -p ~/typem-ai && cat > ~/typem-ai/deploy.sh' < scripts/deploy.sh
+          printf '%s' "$GHCR_TOKEN" | ssh typem-vm "bash ~/typem-ai/deploy.sh '$GHCR_USER'"

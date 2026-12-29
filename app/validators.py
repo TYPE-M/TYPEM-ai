@@ -27,6 +27,21 @@ TWO_QUESTIONS = re.compile(
 WRONG_PARTICLE = re.compile(
     r"[을를] (좋다|싶다|즐겁다|재미있다|재밌다|흥미롭다|뿌듯하다|궁금하다)\.$"
 )
+# 성격이나 일하는 방식을 말할 때 쓰는 낱말.
+# 문장이 이 낱말만으로 되어 있으면 어떤 전공인지 알 수 없다.
+# 정상 문항을 막지 않도록, 다른 낱말이 하나라도 있으면 통과시킨다.
+VAGUE_WORD = re.compile(
+    r"(일|것|수|때|답|점|내|더|잘|한|두|그|왜|할|하는|하고|하며|해|해서|하면|한다)"
+    r"(이|을|를|은|는|도|에|의|만|부터|까지|마다)?"
+    r"|(혼자|함께|같이|친구|사람|여럿|여러|서로|다른|의견|역할|협업|생각|이야기|나누|나눠|나눈|맞추|맞춰"
+    r"|꼼꼼|차분|끈기|꾸준|성실|끝까지|포기|노력|집중|몰입|열심|최선|천천히|차근차근|빈틈없|정확"
+    r"|공부|학습|배우|배운|배워|연습|반복|복습|외우|계획|목표|도전|시도|경험|규칙|순서|방법|과정"
+    r"|맡은|맡아|주어진|정해진|정하|정해|줄이|줄여|지키|지켜|끝내|끝낸|마치|마무리|완성|해내|해낼"
+    r"|문제|원인|이유|해결|찾|고치|고쳐|생기|생겼|생긴|어려운|어려워|복잡|새로운|새롭|작은|부분|세밀"
+    r"|다듬|만들|만드|만든|직접|스스로|하나|단계|조용|시간|오래|오랫동안|깊이|계속|무언가|무엇"
+    r"|않고|않는|없이|있는|있다|보는|보고|보면|알아보|알아내|알아가|좋|싶|편이|즐겁|즐긴|재미|재밌|흥미"
+    r"|신난|설렌|뿌듯|궁금|끌린|기쁘|만족|보람|느낀|느끼|잘된|자신|관심|호기심)[가-힣]*"
+)
 HARD_WORDS = re.compile(
     r"서버|데이터베이스|알고리즘|프로그래밍|프레임워크|클라우드|네트워크|인공지능|백엔드|프론트엔드"
     r"|프런트엔드|데브옵스|머신러닝|기계 ?학습|딥러닝|배포|취약점|인터페이스|컴파일|디버깅"
@@ -71,6 +86,10 @@ def question(raw: str, request: QuestionRequest) -> str:
         major_names.add(request.rival_major.name)
     _require(not any(_contains(text, name) for name in major_names), "전공 이름을 쓰면 안 됨")
     _require(not HARD_WORDS.search(text), "어려운 용어를 쓰면 안 됨")
+    _require(
+        not _is_vague(text),
+        "성격만 묻지 말고 이 전공에서 만드는 것, 다루는 물건, 하는 일이 드러나야 함",
+    )
     _require(not BAD_WORDS.search(text), "부적절한 표현을 쓰면 안 됨")
 
     asked = [*request.asked_texts, *(answer.text for answer in request.answers)]
@@ -128,6 +147,11 @@ def _compact(text: str) -> str:
 
 def _contains(text: str, name: str) -> bool:
     return _compact(name) in _compact(text)
+
+
+def _is_vague(text: str) -> bool:
+    words = re.findall(r"[가-힣]+", text.removeprefix("나는 "))
+    return all(VAGUE_WORD.fullmatch(word) for word in words)
 
 
 def _is_same(text: str, other: str) -> bool:

@@ -9,7 +9,8 @@ import httpx
 from app.ai.base import AIError, AIQuotaExceededError, Completion, Prompt
 
 BASE_URL = "https://api.cloudflare.com/client/v4/accounts"
-QUOTA_EXCEEDED_CODE = 3036
+# 문서에는 3036으로 나오지만 실제로는 4006이 온다.
+QUOTA_EXCEEDED_CODES = {3036, 4006}
 
 # 답하기 전에 추론하는 모델. 추론은 느리고 출력 토큰을 많이 써서 끈다.
 REASONING_MODELS = {
@@ -38,7 +39,7 @@ class CloudflareClient:
         data = _json(response)
         if response.status_code != 200:
             codes = _error_codes(data)
-            if QUOTA_EXCEEDED_CODE in codes:
+            if QUOTA_EXCEEDED_CODES.intersection(codes):
                 raise AIQuotaExceededError("quota exceeded")
             raise AIError(f"status={response.status_code} codes={codes}")
         return _completion(data)

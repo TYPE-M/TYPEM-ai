@@ -56,9 +56,10 @@ def test_reasoning_is_turned_off():
     assert bodies[0]["max_completion_tokens"] == 100
 
 
-def test_quota_exceeded():
+@pytest.mark.parametrize("code", [3036, 4006])
+def test_quota_exceeded(code):
     def handler(request):
-        return httpx.Response(429, json={"errors": [{"code": 3036, "message": "..."}]})
+        return httpx.Response(429, json={"errors": [{"code": code, "message": "..."}]})
 
     with pytest.raises(AIQuotaExceededError):
         complete(handler)

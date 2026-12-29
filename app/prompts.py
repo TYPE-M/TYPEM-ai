@@ -3,8 +3,9 @@
 import json
 import random
 
-from app import scenes
+from app import clues
 from app.ai.base import Prompt
+from app.clues import Clues
 from app.schemas import Answer, Major, QuestionRequest, ReasonRequest
 
 HIGH_ANSWER = 4
@@ -21,7 +22,10 @@ QUESTION_SYSTEM = """\
 - 질문형이나 부정문으로 쓰지 않습니다.
 - 행동 하나만 묻습니다. "순서를 정하고 잘 움직이게 만드는 것"처럼 두 행동을 묶지 않습니다.
 - 규칙 어기기나 남에게 피해를 주는 일처럼 바람직하지 않은 행동을 묻지 않습니다.
-- 이 전공에서 실제로 하는 일과 닿아 있는 내용을 묻습니다.
+- 이 전공에서 만드는 결과물, 다루는 물건, 실제로 하는 행동 중 하나가 반드시 드러나야 합니다.
+  문항만 읽고도 "이런 걸 하는 전공이구나" 하고 떠올릴 수 있어야 합니다.
+- 다른 전공을 고를 학생도 똑같이 "그렇다"고 할 문장은 쓰지 않습니다.
+- 혼자 하는지 함께 하는지, 꼼꼼함, 끈기, 공부 방식처럼 성격만 묻지 않습니다.
 - 전공 이름, 영어, 전문 용어를 쓰지 않습니다. 중학교 1학년도 한 번에 이해할 쉬운 말로 씁니다.
 - 집, 학교, 휴대폰, 게임처럼 학생이 겪어 봤거나 바로 떠올릴 수 있는 상황을 씁니다.
 - 해 본 적이 없어도 답할 수 있게 씁니다. 지식이나 실력을 묻지 않습니다.
@@ -34,9 +38,15 @@ QUESTION_SYSTEM = """\
 - "~하는 것이 좋다"로 씁니다. "~하는 것을 좋다"는 틀린 문장입니다.
 
 예시 (그대로 쓰지 말고, 주어진 전공에 맞게 새로 쓰세요):
-요리 전공: 나는 라면에 이것저것 넣어 새로운 맛을 만드는 것이 재미있다.
-건축 전공: 나는 높은 건물을 보면 어떻게 안 무너지는지 궁금하다.
-사진 전공: 나는 노을이 예쁘면 가던 길을 멈추고 사진을 찍는 편이다.
+요리 전공
+- 나쁨: 나는 새로운 것을 시도하는 것이 좋다. (무엇을 하는 전공인지 모름)
+- 좋음: 나는 라면에 이것저것 넣어 새로운 맛을 만드는 것이 재미있다.
+건축 전공
+- 나쁨: 나는 맡은 일을 꼼꼼하게 끝내는 편이다. (성격만 물음)
+- 좋음: 나는 높은 건물이 무너지지 않게 기둥을 세워 보고 싶다.
+사진 전공
+- 나쁨: 나는 혼자 집중하는 시간이 좋다. (성격만 물음)
+- 좋음: 나는 노을이 예쁘면 가던 길을 멈추고 사진을 찍는 편이다.
 """
 
 # 점수가 비슷한 전공이 있을 때만 QUESTION_SYSTEM 뒤에 붙인다.
@@ -64,12 +74,14 @@ ENDINGS = (
 )
 RECENT_QUESTIONS = 3
 
-# 소재로 쓸 장면이 있는 전공일 때만 붙인다.
-SCENE_RULES = """
-이번 문항의 장면: {scene}
-- 이 장면을 소재로 씁니다. 장면에 나오는 물건이나 상황을 문항에 그대로 드러냅니다.
-- 장면 속 물건을 그냥 쓰는 것이 아니라 만들기, 고치기, 살펴보기, 원리 알아보기를 묻습니다.
-- 장면을 "문제의 원인을 찾는 것"처럼 두루뭉술한 말로 바꾸지 않습니다.
+# 단서표에 있는 전공일 때만 붙인다.
+CLUE_RULES = """
+이번 문항의 단서: {clue}
+- 이 단서를 문항에 넣습니다. 단서에 나오는 물건이나 결과물의 이름을 빼지 않습니다.
+- 단서에 있는 일을 학생이 직접 하는 문장으로 씁니다.
+- 남이 만든 것을 쓰기만 하는 문장은 쓰지 않습니다.
+- 자료의 "전공 단서"는 이 전공이 어떤 곳인지 이해하는 데만 씁니다.
+- 단서 여러 개를 한 문항에 섞지 않습니다.
 """
 
 REASON_SYSTEM = """\
@@ -99,8 +111,9 @@ def question(request: QuestionRequest) -> Prompt:
         system += RIVAL_RULES
         data["비슷한 전공"] = _major(request.rival_major)
     system += ENDING_RULE.format(endings=" / ".join(_endings(_asked_texts(request))))
-    if scene := scenes.pick(request.major.id, _asked_texts(request)):
-        system += SCENE_RULES.format(scene=scene)
+    if found := clues.find(request.major.id, request.major.name):
+        system += CLUE_RULES.format(clue=clues.pick(found, _asked_texts(request)))
+        data["전공 단서"] = _clues(found)
     return Prompt(
         system=system,
         user=_user(data),
@@ -152,6 +165,10 @@ def _user(data: dict) -> str:
 
 def _major(major: Major) -> dict:
     return {"이름": major.name, "설명": major.description}
+
+
+def _clues(item: Clues) -> dict:
+    return {"만드는 결과물": item.makes, "다루는 물건": item.things, "하는 행동": item.does}
 
 
 def _answer(answer: Answer) -> dict:

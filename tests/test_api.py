@@ -4,8 +4,8 @@ import pytest
 
 from app import generator
 from app.ai.base import AIError, AIQuotaExceededError
+from app.clues import CLUES
 from app.prompts import ENDINGS
-from app.scenes import SCENES
 from app.validators import QUESTION_ENDING
 
 GOOD_QUESTION = "나는 버튼을 눌렀을 때 화면이 바뀌는 것을 보면 즐겁다."
@@ -50,10 +50,14 @@ def test_question_compares_with_rival_major(client, ai, question_body, rival_maj
     assert rival_major["description"] in compared.user
 
 
-def test_question_uses_scene_of_major(client, ai, question_body):
+def test_question_uses_clues_of_its_major_only(client, ai, question_body):
     ai.results = [GOOD_QUESTION]
     client.post("/v1/questions", json=question_body)
-    assert any(scene in ai.prompts[0].system for scene in SCENES["frontend"])
+    prompt = ai.prompts[0]
+    own = CLUES["frontend"]
+    assert any(clue in prompt.system for clue in (*own.makes, *own.does))
+    assert all(clue in prompt.user for clue in (*own.makes, *own.things, *own.does))
+    assert not any(clue in prompt.user for clue in CLUES["ios"].makes)
 
 
 def test_question_ending_differs_from_recent_questions(client, ai, question_body):
@@ -72,11 +76,14 @@ def test_endings_pass_validation(ending):
     assert QUESTION_ENDING.search(ending)
 
 
-def test_question_without_scene_is_still_made(client, ai, question_body):
+def test_unknown_major_is_made_from_description(client, ai, question_body):
     ai.results = [GOOD_QUESTION]
-    question_body["major"]["id"] = "unknown"
+    question_body["major"].update(id="cooking", name="요리", description="음식을 만듭니다.")
     assert client.post("/v1/questions", json=question_body).status_code == 200
-    assert "이번 문항의 장면" not in ai.prompts[0].system
+    prompt = ai.prompts[0]
+    assert "이번 문항의 단서" not in prompt.system
+    assert "전공 단서" not in prompt.user
+    assert "음식을 만듭니다." in prompt.user
 
 
 def test_question_does_not_contain_rival_major_name(client, ai, question_body, rival_major):

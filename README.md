@@ -51,7 +51,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ### POST /v1/questions
 
-전공 하나에 대한 새 문항을 1개 만듭니다. `app/scenes.py`에 있는 전공별 일상 장면 중 아직 묻지 않은 것을 골라 소재로 씁니다. 장면은 `major.id`로 찾고, 없는 id면 전공 설명만 보고 만듭니다.
+전공 하나에 대한 새 문항을 1개 만듭니다.
 
 ```json
 {
@@ -70,6 +70,9 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 - `majorName`이 `null`이면 성향 문항의 답변입니다. 필드 자체는 빼면 안 됩니다.
 - `rivalMajor`는 선택 필드입니다. 점수가 비슷한 전공을 `major`와 같은 형식으로 넣으면, `major`에는 높은 점수를 주고 `rivalMajor`에는 낮은 점수를 줄 문항을 만듭니다. 빼거나 `null`이면 `major`만 보고 만듭니다.
+- 전공마다 만드는 결과물, 다루는 물건, 하는 행동을 `app/clues.py`의 단서표에 적어 두고, 아직 묻지 않은 단서를 골라 문항에 드러나게 합니다. `rivalMajor`가 있으면 그 전공의 단서는 피합니다.
+- 단서는 `major.id`로 찾고, 없으면 `major.name`으로 찾습니다. 단서표에 없는 전공은 `description`만 보고 만듭니다. 전공을 추가하면 단서표에도 넣습니다.
+- "나는 혼자 공부하는 것이 좋다."처럼 성격만 묻는 문장은 거절하고 다시 만듭니다.
 - `answers`와 `askedTexts`는 빈 배열도 되고, 각각 최대 50개입니다. `text`는 255자까지입니다.
 
 ### POST /v1/reasons

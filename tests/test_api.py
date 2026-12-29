@@ -4,6 +4,7 @@ import pytest
 
 from app import generator
 from app.ai.base import AIError, AIQuotaExceededError
+from app.scenes import SCENES
 
 GOOD_QUESTION = "나는 버튼을 눌렀을 때 화면이 바뀌는 것을 보면 즐겁다."
 GOOD_REASON = "화면을 꾸미는 일이 좋다고 답했어요. 그래서 프론트엔드가 잘 어울려요."
@@ -45,6 +46,19 @@ def test_question_compares_with_rival_major(client, ai, question_body, rival_maj
     assert "비슷한 전공" not in without.system + without.user
     assert "비슷한 전공" in compared.system
     assert rival_major["description"] in compared.user
+
+
+def test_question_uses_scene_of_major(client, ai, question_body):
+    ai.results = [GOOD_QUESTION]
+    client.post("/v1/questions", json=question_body)
+    assert any(scene in ai.prompts[0].system for scene in SCENES["frontend"])
+
+
+def test_question_without_scene_is_still_made(client, ai, question_body):
+    ai.results = [GOOD_QUESTION]
+    question_body["major"]["id"] = "unknown"
+    assert client.post("/v1/questions", json=question_body).status_code == 200
+    assert "이번 문항의 장면" not in ai.prompts[0].system
 
 
 def test_question_does_not_contain_rival_major_name(client, ai, question_body, rival_major):

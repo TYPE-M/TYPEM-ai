@@ -2,6 +2,7 @@
 
 import json
 
+from app import scenes
 from app.ai.base import Prompt
 from app.schemas import Answer, Major, QuestionRequest, ReasonRequest
 
@@ -41,6 +42,13 @@ RIVAL_RULES = """
 - 두 전공을 견주는 문장으로 쓰지 않습니다. "전공" 쪽의 행동 하나만 씁니다.
 """
 
+# 소재로 쓸 장면이 있는 전공일 때만 붙인다.
+SCENE_RULES = """
+이번 문항의 장면: {scene}
+- 이 장면을 소재로 씁니다. 장면에 나오는 물건이나 상황을 문항에 그대로 드러냅니다.
+- 장면을 "문제의 원인을 찾는 것"처럼 두루뭉술한 말로 바꾸지 않습니다.
+"""
+
 REASON_SYSTEM = """\
 당신은 고등학교 신입생에게 전공 추천 이유를 설명하는 사람입니다.
 학생이 높은 점수를 준 답변을 근거로, 추천 전공이 왜 어울리는지 쓰세요.
@@ -67,6 +75,8 @@ def question(request: QuestionRequest) -> Prompt:
     if request.rival_major:
         system += RIVAL_RULES
         data["비슷한 전공"] = _major(request.rival_major)
+    if scene := scenes.pick(request.major.id, _asked_texts(request)):
+        system += SCENE_RULES.format(scene=scene)
     return Prompt(
         system=system,
         user=_user(data),
@@ -96,6 +106,10 @@ def reason(request: ReasonRequest, evidence: list[Answer]) -> Prompt:
         max_tokens=300,
         temperature=0.3,
     )
+
+
+def _asked_texts(request: QuestionRequest) -> list[str]:
+    return [*request.asked_texts, *(answer.text for answer in request.answers)]
 
 
 def _user(data: dict) -> str:

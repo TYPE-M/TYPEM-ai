@@ -51,7 +51,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ### POST /v1/questions
 
-전공 하나에 대한 새 문항을 1개 만듭니다.
+전공 하나에 대한 새 문항을 1개 만듭니다. `app/scenes.py`에 있는 전공별 일상 장면 중 아직 묻지 않은 것을 골라 소재로 씁니다. 장면은 `major.id`로 찾고, 없는 id면 전공 설명만 보고 만듭니다.
 
 ```json
 {

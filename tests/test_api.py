@@ -86,6 +86,24 @@ def test_unknown_major_is_made_from_description(client, ai, question_body):
     assert "음식을 만듭니다." in prompt.user
 
 
+@pytest.mark.parametrize(
+    ("major_id", "rival_id"),
+    [("ios", "flutter"), ("flutter", "mobile-app"), ("devops", "cloud"), ("cloud", "network")],
+)
+def test_rival_clues_are_given_to_avoid(client, ai, question_body, major_id, rival_id):
+    def major(id_):
+        return {"id": id_, "name": CLUES[id_].name, "description": "설명"}
+
+    ai.results = [GOOD_QUESTION]
+    question_body |= {"major": major(major_id), "rivalMajor": major(rival_id)}
+    client.post("/v1/questions", json=question_body)
+    prompt = ai.prompts[0]
+    focus = prompt.system.split("이번 문항의 단서: ")[1].splitlines()[0].removesuffix(" 만들기")
+    assert focus in (*CLUES[major_id].makes, *CLUES[major_id].does)
+    assert "비슷한 전공 단서" in prompt.user
+    assert all(clue in prompt.user for clue in CLUES[rival_id].does)
+
+
 def test_question_does_not_contain_rival_major_name(client, ai, question_body, rival_major):
     ai.results = ["나는 디자인을 해 보고 싶다.", GOOD_QUESTION]
     response = client.post("/v1/questions", json=question_body | {"rivalMajor": rival_major})

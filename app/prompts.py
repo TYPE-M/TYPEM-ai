@@ -53,8 +53,10 @@ QUESTION_SYSTEM = """\
 RIVAL_RULES = """
 이번 문항은 점수가 비슷한 두 전공 중 어느 쪽이 더 맞는지 가리는 문항입니다.
 - "전공"에 끌리면 높은 점수를, "비슷한 전공"에 더 끌리면 낮은 점수를 줄 내용을 묻습니다.
-- 두 전공의 설명을 비교해 "전공"에서만 주로 하는 일을 고릅니다.
-- 두 전공에서 모두 하는 일은 묻지 않습니다.
+- 두 전공의 설명과 단서를 비교해 "전공"에서만 주로 하는 일을 고릅니다.
+- 두 전공에서 모두 하는 일은 묻지 않습니다. "비슷한 전공 단서"에 있는 내용은 쓰지 않습니다.
+- 앱을 만드는 것, 컴퓨터를 다루는 것처럼 두 전공에 모두 맞는 말만으로 쓰지 않습니다.
+  어떤 기기의 앱인지, 무엇을 연결하거나 빌리는지처럼 "전공"만의 차이를 문항에 남깁니다.
 - 두 전공을 견주는 문장으로 쓰지 않습니다. "전공" 쪽의 행동 하나만 씁니다.
 """
 
@@ -110,6 +112,8 @@ def question(request: QuestionRequest) -> Prompt:
     if request.rival_major:
         system += RIVAL_RULES
         data["비슷한 전공"] = _major(request.rival_major)
+        if rival := clues.find(request.rival_major.id, request.rival_major.name):
+            data["비슷한 전공 단서"] = _clues(rival)
     system += ENDING_RULE.format(endings=" / ".join(_endings(_asked_texts(request))))
     if found := clues.find(request.major.id, request.major.name):
         system += CLUE_RULES.format(clue=clues.pick(found, _asked_texts(request)))
